@@ -113,18 +113,19 @@
 .trash { @apply hover:bg-down/12 hover:text-down; }
 
 .notice {
-  @apply flex items-center gap-3 rounded-lg border border-down/40 bg-elevated px-4 py-3 wrap-anywhere;
+  @apply flex items-center gap-3 rounded-lg border border-down/50 px-4 py-3 wrap-anywhere shadow-xl;
+  background: #1C1219;
 }
 
 .notice > svg { @apply text-down; }
-main > .notice { @apply sticky top-16 z-10; }
+main > .notice { @apply sticky top-[62px] z-20; }
 
 /* Navigation and global status */
 .topbar { background: rgb(11 17 32 / 95%); }
 .brand .lucide-shield { width: 26px; height: 26px; }
 .brand .lucide-activity { position: absolute; inset: 5px; stroke-width: 2.3; }
 .mode { letter-spacing: .04em; }
-.tunnel { @apply mr-1 rounded-full border-line bg-surface px-3 py-1 text-xs font-medium; }
+.tunnel { @apply mr-1 rounded-full border-line/80 bg-transparent px-2.5 py-1 text-xs font-normal text-muted; }
 .system-status {
   @apply mt-4 border-l-4 px-6 py-5;
   border-left-color: var(--accent);

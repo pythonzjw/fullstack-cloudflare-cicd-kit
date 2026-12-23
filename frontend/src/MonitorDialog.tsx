@@ -62,17 +62,20 @@ export function MonitorDialog({ monitor, busy, error, onClose, onAdd, onDelete }
           </p>
         ) : (
           <fieldset disabled={busy} className="grid min-w-0 gap-4 p-5">
-            <div className="flex flex-wrap gap-2">
-              {presets.map(preset => (
-                <button key={preset.path} className="preset" type="button" data-status={preset.status}
-                  aria-pressed={url === preset.path}
-                  onClick={() => {
-                    setUrl(preset.path)
-                    if (!name.trim() || presets.some(item => item.name === name)) setName(preset.name)
-                  }}>
-                  {preset.name}
-                </button>
-              ))}
+            <div>
+              <p className="mb-2 text-[11px] font-medium tracking-wider text-muted uppercase">Quick Presets</p>
+              <div className="flex flex-wrap gap-2">
+                {presets.map(preset => (
+                  <button key={preset.path} className="preset" type="button" data-status={preset.status}
+                    aria-pressed={url === preset.path}
+                    onClick={() => {
+                      setUrl(preset.path)
+                      if (!name.trim() || presets.some(item => item.name === name)) setName(preset.name)
+                    }}>
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
             </div>
             <label>Service Name
               <input type="text" name="name" value={name} autoComplete="off" onChange={e => setName(e.target.value)}
