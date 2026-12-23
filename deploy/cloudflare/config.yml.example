@@ -1,0 +1,16 @@
+# For a locally managed tunnel only. Compose uses a remotely managed token.
+# Create a whole-host Access application and an Allow policy before publishing.
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: pulseguard.example.com
+    # On the Compose network. For a host-side connector use http://127.0.0.1:3000.
+    service: http://app:3000
+    originRequest:
+      access:
+        required: true
+        teamName: <ACCESS_TEAM_NAME>
+        audTag:
+          - <ACCESS_APPLICATION_AUD>
+  - service: http_status:404

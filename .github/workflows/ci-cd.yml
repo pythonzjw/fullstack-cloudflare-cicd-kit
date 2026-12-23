@@ -1,0 +1,102 @@
+name: PulseGuard CI and deployment
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: pulseguard_test
+          # Only the disposable hosted runner can reach this test database.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "127.0.0.1:5432:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d pulseguard_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Build and test both storage modes
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/pulseguard_test
+        run: |
+          npm ci
+          npm run build
+          npm test
+      - name: Type-check and build the console
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+      - name: Validate scripts and deployment configurations
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          export POSTGRES_PASSWORD
+          docker compose -f docker-compose.prod.yml --profile tunnel config --quiet
+          docker compose -f docker-compose.prod.yml -f deploy/compose.blue-green.yml --profile tunnel config --quiet
+      - name: Build and smoke-test the production image
+        run: |
+          docker build -t pulseguard:ci .
+          docker run -d --name pulseguard-smoke -p 127.0.0.1:3000:3000 pulseguard:ci
+          trap 'docker rm -f pulseguard-smoke' EXIT
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 http://127.0.0.1:3000/readyz
+          curl -fsS http://127.0.0.1:3000/ -o /dev/null
+          curl -fsS http://127.0.0.1:3000/api/overview -o /dev/null
+
+  # Restrict this group to the reviewed workflow on approved refs, never to arbitrary PR jobs.
+  deploy:
+    needs: ci
+    if: >-
+      vars.PULSEGUARD_DEPLOY_ENABLED == 'true' && github.ref_protected &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
+    runs-on:
+      group: pulseguard-production
+    environment: production
+    permissions: {}
+    concurrency:
+      group: pulseguard-production
+      cancel-in-progress: false
+    timeout-minutes: 20
+    steps:
+      - name: Deploy the approved commit from a dedicated production clone
+        env:
+          DEPLOY_DIR: ${{ vars.PULSEGUARD_DEPLOY_DIR }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_DIR" == /* && -d "$DEPLOY_DIR/.git" && -f "$DEPLOY_DIR/.env" ]]
+          cd -P "$DEPLOY_DIR"
+          [[ "$PWD/" != "$GITHUB_WORKSPACE/"* ]]
+          git diff --quiet HEAD
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
+          git checkout --detach "$GITHUB_SHA"
+          ./scripts/deploy-blue-green.sh
+      - name: Show rollback guidance
+        if: failure()
+        run: |
+          echo "::warning::Check the active slot and /healthz first. Failed switches attempt automatic rollback. If the new slot is still serving, run ./scripts/deploy-blue-green.sh rollback from the production clone."
